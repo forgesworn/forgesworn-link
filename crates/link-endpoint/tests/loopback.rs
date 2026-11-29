@@ -15,10 +15,54 @@ use std::time::{Duration, Instant};
 use harness::*;
 use link_core::path::{FailReason, PathStatus};
 use link_endpoint::{Endpoint, EndpointConfig, RelaySpec, RelayStatus, TransportKey};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::time::timeout;
 use zeroize::Zeroizing;
 
 /// A settle delay long enough that probing only happens when a test asks for it.
 const NEVER: Duration = Duration::from_secs(3600);
+
+#[tokio::test]
+async fn a_paired_receiver_can_expand_its_application_stream_limit() -> anyhow::Result<()> {
+    init_tracing();
+    let relay = start_relay().await;
+    let options = || EndpointOptions {
+        relays: vec![RelaySpec::plain(relay.url("127.0.0.1"))],
+        allow_direct: false,
+        probe_delay: NEVER,
+        reflector: None,
+    };
+    let sender = start_endpoint(options()).await;
+    let receiver = start_endpoint(options()).await;
+
+    timeout(Duration::from_secs(10), async {
+        let card = exchange_card(&receiver);
+        let (sender, receiver) = tokio::join!(sender.connect(&card), receiver.accept());
+        let sender = sender.expect("sender connects");
+        let receiver = receiver?;
+        let blocked = Duration::from_millis(150);
+        let mut held = Vec::new();
+
+        for marker in 0..24 {
+            if marker == 15 {
+                assert!(timeout(blocked, sender.open_stream()).await.is_err());
+                receiver.set_incoming_application_stream_limit(24);
+            }
+            let mut outbound = sender.open_stream().await?;
+            outbound.write_all(&[marker]).await?;
+            let mut inbound = receiver.accept_stream().await?;
+            assert_eq!(inbound.read_u8().await?, marker);
+            held.push((outbound, inbound));
+        }
+        assert!(timeout(blocked, sender.open_stream()).await.is_err());
+        drop(held);
+        Ok::<(), anyhow::Error>(())
+    })
+    .await??;
+
+    relay.shutdown();
+    Ok(())
+}
 
 /// Reach `Relayed`, move 8 MiB through the relay, then upgrade to `Direct` and
 /// move another 8 MiB on the same session without a stream breaking.

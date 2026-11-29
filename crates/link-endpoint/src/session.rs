@@ -302,6 +302,17 @@ impl Session {
         self.inner.conn.close_reason().is_some()
     }
 
+    /// Set how many concurrent application streams this authenticated peer
+    /// may initiate on this session. Link reserves another incoming stream
+    /// for its control protocol. A lower limit can take time to take effect
+    /// as the transport retires earlier stream credit. Set the budget on
+    /// every new session.
+    pub fn set_incoming_application_stream_limit(&self, limit: u16) {
+        self.inner
+            .conn
+            .set_max_concurrent_bi_streams(VarInt::from_u32(u32::from(limit) + 1));
+    }
+
     pub async fn open_stream(&self) -> anyhow::Result<Stream> {
         let (send, recv) = self.inner.conn.open_bi().await?;
         Ok(Stream { send, recv })
