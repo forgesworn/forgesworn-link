@@ -3,6 +3,9 @@
 Connect paired devices across NATs with authenticated QUIC. Apps can exchange
 messages, files or replicated data over a WebSocket relay they choose. Direct
 paths are opt-in.
+
+**Needs:** Rust 1.94.1, built from a checkout. Internet or a LAN with a WebSocket relay you choose or run; direct paths are opt-in. No money.
+
 The transport uses upstream `quinn` and `rustls`. Relays in tag mode route
 by pair-scoped tags and receive no node ID. Bothy uses Link to mirror and
 repair between machines. Link is the planned lane for a Tor-less Wildbloom
