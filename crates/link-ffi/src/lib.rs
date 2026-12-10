@@ -226,10 +226,11 @@ impl From<JsonResponse> for LinkHttpResponse {
     }
 }
 
-#[uniffi::export]
 impl LinkEngine {
-    #[uniffi::constructor]
-    pub fn start(config: LinkConfig) -> Result<Arc<Self>, LinkError> {
+    fn start_engine(
+        config: LinkConfig,
+        allow_signed_card_relays: bool,
+    ) -> Result<Arc<Self>, LinkError> {
         let config = EngineConfig {
             transport_seed: config.transport_seed,
             relay_urls: config.relay_urls,
@@ -239,20 +240,41 @@ impl LinkEngine {
         let runtime = Runtime::new().map_err(|error| LinkError::Transport(error.to_string()))?;
         // A fresh runtime cannot be the caller's own, so a caller inside some
         // other runtime is served from a helper thread rather than refused.
+        let start = async {
+            if allow_signed_card_relays {
+                Engine::start_from_signed_cards(config).await
+            } else {
+                Engine::start(config).await
+            }
+        };
         let core = if Handle::try_current().is_ok() {
             std::thread::scope(|scope| {
                 scope
-                    .spawn(|| runtime.block_on(Engine::start(config)))
+                    .spawn(|| runtime.block_on(start))
                     .join()
                     .expect("engine start panicked")
             })
         } else {
-            runtime.block_on(Engine::start(config))
+            runtime.block_on(start)
         }?;
         Ok(Arc::new(Self {
             runtime: Some(runtime),
             core: Arc::new(core),
         }))
+    }
+}
+
+#[uniffi::export]
+impl LinkEngine {
+    #[uniffi::constructor]
+    pub fn start(config: LinkConfig) -> Result<Arc<Self>, LinkError> {
+        Self::start_engine(config, false)
+    }
+
+    /// The application has explicitly approved signed cards for pairing and recovery.
+    #[uniffi::constructor]
+    pub fn start_from_signed_cards(config: LinkConfig) -> Result<Arc<Self>, LinkError> {
+        Self::start_engine(config, true)
     }
 
     pub fn open_socket(

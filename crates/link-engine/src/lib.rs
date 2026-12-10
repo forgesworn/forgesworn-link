@@ -718,6 +718,19 @@ pub struct Engine {
 
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Engine, EngineError> {
+        Self::start_with_card_relays(config, false).await
+    }
+
+    /// Only use this when the product explicitly enrols each signed contact card.
+    /// The verified card may supply its own WSS destinations for that peer.
+    pub async fn start_from_signed_cards(config: EngineConfig) -> Result<Engine, EngineError> {
+        Self::start_with_card_relays(config, true).await
+    }
+
+    async fn start_with_card_relays(
+        config: EngineConfig,
+        allow_signed_card_relays: bool,
+    ) -> Result<Engine, EngineError> {
         let seed: Zeroizing<[u8; 32]> = Zeroizing::new(
             config
                 .transport_seed
@@ -745,6 +758,7 @@ impl Engine {
         }
         let mut endpoint_config = EndpointConfig::new(TransportKey::from_seed(*seed));
         endpoint_config.relays = config.relay_urls.iter().map(RelaySpec::plain).collect();
+        endpoint_config.allow_unconfigured_relays = allow_signed_card_relays;
         endpoint_config.allow_direct = config.allow_direct;
         // Mobile DNS, TLS and WebSocket setup can be delayed by Android's
         // process and network scheduling. Give it the relay driver's existing
