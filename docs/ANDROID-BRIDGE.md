@@ -31,7 +31,10 @@ mode. It owns one multi-thread Tokio runtime and one app-wide `Endpoint`.
 Generated Kotlin uses package `dev.forgesworn.link.ffi`. Run
 `scripts/build-android-bundle.sh` from a clean Link checkout to create the
 KithMoot hand-off: stripped API-26 arm64-v8a and x86_64 libraries, generated
-Kotlin, and a SHA-256 manifest naming the exact source commit. The Android
+Kotlin, and a SHA-256 manifest naming the exact source commit. The script sets
+its own Rust flags to map build paths to fixed names, refuses a caller's
+`RUSTFLAGS`, and stops if any bundle file names the builder's home folder or
+checkout. The Android
 bundle workflow uploads this directory as `link-ffi-android-<commit>` and
 records the immutable artifact digest in its job summary. KithMoot must pin
 both that commit and digest before extracting it into its generated build
