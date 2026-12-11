@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the exact Android hand-off consumed by KithMoot. The result contains
 # two stripped JNI libraries, UniFFI Kotlin generated from an unstripped host
-# cdylib, and a manifest that identifies every byte by SHA-256.
+# cdylib, and a manifest that identifies every byte by SHA-256. No file in the
+# bundle may name the builder's home folder or checkout.
 
 set -euo pipefail
 
@@ -29,6 +30,27 @@ export ANDROID_NDK_HOME
 
 : "${CARGO_TARGET_DIR:=${REPO_ROOT}/target}"
 export CARGO_TARGET_DIR
+
+# Rust records absolute source paths for panic locations, and stripping keeps
+# them. Map the dependency, toolchain and checkout roots to fixed names so the
+# libraries do not carry the builder's home folder. These environment flags
+# replace any configured rustflags; caller flags would also make the bundle
+# differ from its source commit, so refuse them.
+if [[ -n "${RUSTFLAGS:-}" || -n "${CARGO_ENCODED_RUSTFLAGS:-}" ]]; then
+    echo "error: unset RUSTFLAGS and CARGO_ENCODED_RUSTFLAGS; the hand-off sets its own" >&2
+    exit 1
+fi
+if [[ -z "${HOME:-}" || "${HOME}" == / ]]; then
+    echo "error: HOME is unknown, so the bundle cannot be checked for the builder's home folder" >&2
+    exit 1
+fi
+REMAP_FLAGS=(
+    "--remap-path-prefix=${CARGO_HOME:-${HOME}/.cargo}=/cargo"
+    "--remap-path-prefix=${RUSTUP_HOME:-${HOME}/.rustup}=/rustup"
+    "--remap-path-prefix=${REPO_ROOT}=/forgesworn-link"
+)
+CARGO_ENCODED_RUSTFLAGS="$(IFS=$'\x1f'; printf '%s' "${REMAP_FLAGS[*]}")"
+export CARGO_ENCODED_RUSTFLAGS
 : "${LINK_ANDROID_OUT_DIR:=${REPO_ROOT}/dist/link-ffi-android}"
 export LINK_ANDROID_OUT_DIR
 
@@ -97,6 +119,15 @@ for ABI in arm64-v8a x86_64; do
     fi
     "${LLVM_STRIP}" --strip-all "${LIBRARY}"
 done
+
+while IFS= read -r -d '' BUNDLE_FILE; do
+    for BUILDER_PATH in "${HOME}" "${REPO_ROOT}"; do
+        if LC_ALL=C grep -Fqa -- "${BUILDER_PATH}" "${BUNDLE_FILE}"; then
+            echo "error: ${BUNDLE_FILE#"${LINK_ANDROID_OUT_DIR}/"} names the builder's home folder or checkout" >&2
+            exit 1
+        fi
+    done
+done < <(find "${LINK_ANDROID_OUT_DIR}" -type f -print0)
 
 sha256() {
     shasum -a 256 "$1" | awk '{print $1}'
