@@ -21,4 +21,4 @@ tokio-tungstenite.workspace = true
 # socket of its own and no tokio runtime.
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
 tokio = { version = "1", default-features = false, features = ["sync", "macros", "io-util"] }
-tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
