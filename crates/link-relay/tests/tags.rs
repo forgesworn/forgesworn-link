@@ -77,7 +77,7 @@ async fn open_tags(url: &str, tags: Vec<Tag>) -> Ws {
         Some(Frame::Challenge(_)) => {}
         other => panic!("expected a challenge, got {other:?}"),
     }
-    ws.send(Message::Binary(Frame::Register { tags }.encode()))
+    ws.send(Message::Binary(Frame::Register { tags }.encode().into()))
         .await
         .expect("register");
     match next_frame(&mut ws).await {
@@ -99,7 +99,8 @@ async fn open_identity(url: &str, key: &TransportKey) -> Ws {
             node_id: key.node_id(),
             signature,
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .expect("auth");
@@ -135,7 +136,7 @@ async fn a_full_registration_can_be_fragmented_around_a_websocket_ping() {
     .await
     .unwrap();
     let ping = b"test ping".to_vec();
-    a.send(Message::Ping(ping.clone())).await.unwrap();
+    a.send(Message::Ping(ping.clone().into())).await.unwrap();
     a.send(Message::Frame(WebSocketFrame::message(
         second,
         OpCode::Data(Data::Continue),
@@ -148,7 +149,7 @@ async fn a_full_registration_can_be_fragmented_around_a_websocket_ping() {
         .expect("WebSocket pong arrived");
     assert!(matches!(pong, Some(Ok(Message::Pong(payload))) if payload == ping));
     // A Link pong confirms the reassembled registration has been processed.
-    a.send(Message::Binary(Frame::Ping([1; 8]).encode()))
+    a.send(Message::Binary(Frame::Ping([1; 8]).encode().into()))
         .await
         .unwrap();
     assert_eq!(next_frame(&mut a).await, Some(Frame::Pong([1; 8])));
@@ -159,7 +160,8 @@ async fn a_full_registration_can_be_fragmented_around_a_websocket_ping() {
             tag: shared,
             datagram: datagram.clone(),
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
@@ -182,7 +184,7 @@ async fn an_oversize_websocket_message_closes_the_session() {
     }
     .encode();
     frame.push(0);
-    ws.send(Message::Binary(frame)).await.unwrap();
+    ws.send(Message::Binary(frame.into())).await.unwrap();
     // The WebSocket reader can reject an oversized frame at its header. With
     // unread input, TCP can reset before it delivers the best-effort reason.
     // Require prompt termination, and validate the reason whenever it arrives.
@@ -228,7 +230,8 @@ async fn tags_route_between_registered_sessions_and_exclude_the_sender() {
             tag: shared,
             datagram: vec![1, 2, 3],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
@@ -249,7 +252,8 @@ async fn tags_route_between_registered_sessions_and_exclude_the_sender() {
             tag: tag(99),
             datagram: vec![9],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
@@ -268,7 +272,7 @@ async fn a_later_register_replaces_the_tag_set() {
 
     // b rotates to the second tag; the first stops reaching it.
     b.send(Message::Binary(
-        Frame::Register { tags: vec![second] }.encode(),
+        Frame::Register { tags: vec![second] }.encode().into(),
     ))
     .await
     .unwrap();
@@ -280,7 +284,8 @@ async fn a_later_register_replaces_the_tag_set() {
             tag: first,
             datagram: vec![1],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
@@ -292,7 +297,8 @@ async fn a_later_register_replaces_the_tag_set() {
             tag: second,
             datagram: vec![2],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
@@ -315,7 +321,7 @@ async fn an_empty_replacement_unregisters_the_last_tag_without_closing() {
     let mut b = open_tags(&url, vec![shared]).await;
 
     b.send(Message::Binary(
-        Frame::Register { tags: Vec::new() }.encode(),
+        Frame::Register { tags: Vec::new() }.encode().into(),
     ))
     .await
     .unwrap();
@@ -325,13 +331,14 @@ async fn an_empty_replacement_unregisters_the_last_tag_without_closing() {
             tag: shared,
             datagram: vec![3],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
     assert!(silent(&mut b, Duration::from_millis(300)).await);
 
-    b.send(Message::Binary(Frame::Ping([4; 8]).encode()))
+    b.send(Message::Binary(Frame::Ping([4; 8]).encode().into()))
         .await
         .unwrap();
     assert_eq!(next_frame(&mut b).await, Some(Frame::Pong([4; 8])));
@@ -348,7 +355,7 @@ async fn an_empty_initial_registration_is_refused() {
         Some(Frame::Challenge(_))
     ));
     ws.send(Message::Binary(
-        Frame::Register { tags: Vec::new() }.encode(),
+        Frame::Register { tags: Vec::new() }.encode().into(),
     ))
     .await
     .unwrap();
@@ -375,7 +382,8 @@ async fn identity_sessions_still_work_beside_tag_sessions() {
             destination: key_b.node_id(),
             datagram: vec![4, 5, 6],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
@@ -403,7 +411,8 @@ async fn mode_mixing_is_malformed() {
             destination: TransportKey::generate().node_id(),
             datagram: vec![1],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
@@ -422,7 +431,8 @@ async fn mode_mixing_is_malformed() {
                 tag: tag(3),
                 datagram: vec![1],
             }
-            .encode(),
+            .encode()
+            .into(),
         ))
         .await
         .unwrap();
@@ -469,7 +479,8 @@ async fn a_third_tag_registrant_evicts_the_oldest() {
             tag: t,
             datagram: vec![1, 2, 3],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();
@@ -509,7 +520,8 @@ async fn an_end_that_drops_without_a_close_leaves_its_tags() {
             tag: t,
             datagram: vec![5, 8],
         }
-        .encode(),
+        .encode()
+        .into(),
     ))
     .await
     .unwrap();

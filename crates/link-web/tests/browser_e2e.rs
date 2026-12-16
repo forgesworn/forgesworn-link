@@ -315,8 +315,13 @@ async fn serve_stream(mut stream: Stream, seen: Arc<Mutex<Seen>>) {
             while let Some(Ok(message)) = socket.next().await {
                 match message {
                     Message::Text(text) => {
-                        seen.lock().unwrap().socket_texts.push(text.clone());
-                        let _ = socket.send(Message::Text(format!("echo: {text}"))).await;
+                        seen.lock()
+                            .unwrap()
+                            .socket_texts
+                            .push(text.as_str().to_owned());
+                        let _ = socket
+                            .send(Message::Text(format!("echo: {text}").into()))
+                            .await;
                     }
                     Message::Close(_) => break,
                     _ => {}

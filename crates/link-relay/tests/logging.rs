@@ -31,7 +31,7 @@ async fn open_tags(url: &str, tag: Tag) -> Ws {
         Some(Frame::Challenge(_))
     ));
     ws.send(Message::Binary(
-        Frame::Register { tags: vec![tag] }.encode(),
+        Frame::Register { tags: vec![tag] }.encode().into(),
     ))
     .await
     .unwrap();
@@ -84,7 +84,8 @@ async fn relay_reports_activity_in_aggregate_while_connections_are_live() {
                 tag,
                 datagram: payload.clone(),
             }
-            .encode(),
+            .encode()
+            .into(),
         ))
         .await
         .unwrap();
@@ -96,7 +97,7 @@ async fn relay_reports_activity_in_aggregate_while_connections_are_live() {
             datagram: payload,
         })
     );
-    a.send(Message::Binary(Frame::Ping([0; 8]).encode()))
+    a.send(Message::Binary(Frame::Ping([0; 8]).encode().into()))
         .await
         .unwrap();
     assert_eq!(next_frame(&mut a).await, Some(Frame::Pong([0; 8])));

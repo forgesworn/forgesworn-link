@@ -526,11 +526,9 @@ async fn open_websocket(
         None => Box::new(stream),
     };
     let limit = MAX_MESSAGE_BYTES + if private { ADMISSION_PROOF_BYTES } else { 0 };
-    let config = WebSocketConfig {
-        max_frame_size: Some(limit),
-        max_message_size: Some(limit),
-        ..WebSocketConfig::default()
-    };
+    let config = WebSocketConfig::default()
+        .max_frame_size(Some(limit))
+        .max_message_size(Some(limit));
     Ok(tokio_tungstenite::accept_async_with_config(transport, Some(config)).await?)
 }
 
@@ -897,7 +895,7 @@ impl ByteBudget {
 }
 
 fn binary(frame: Frame) -> Message {
-    Message::Binary(frame.encode())
+    Message::Binary(frame.encode().into())
 }
 
 fn decode_binary(message: &Message) -> Option<Frame> {
