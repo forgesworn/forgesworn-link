@@ -35,7 +35,7 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
       LINK_ANDROID_OUT_DIR: ${{ github.workspace }}/dist/link-ffi-android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.94.1"
@@ -57,7 +57,7 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.path }}
         run: ./scripts/build-android-bundle.sh
       - id: artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: link-ffi-android-${{ github.sha }}
           path: dist/link-ffi-android
