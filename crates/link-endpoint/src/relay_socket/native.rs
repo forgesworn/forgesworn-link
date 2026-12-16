@@ -57,11 +57,11 @@ impl RelaySocket {
     }
 
     pub async fn send(&mut self, bytes: Vec<u8>) -> anyhow::Result<()> {
-        Ok(self.0.send(Message::Binary(bytes)).await?)
+        Ok(self.0.send(Message::Binary(bytes.into())).await?)
     }
 
     pub async fn pong(&mut self, payload: Vec<u8>) -> anyhow::Result<()> {
-        Ok(self.0.send(Message::Pong(payload)).await?)
+        Ok(self.0.send(Message::Pong(payload.into())).await?)
     }
 
     pub async fn next(&mut self) -> Option<anyhow::Result<WsMessage>> {
@@ -70,8 +70,8 @@ impl RelaySocket {
             message
                 .map_err(anyhow::Error::from)
                 .map(|message| match message {
-                    Message::Binary(bytes) => WsMessage::Binary(bytes),
-                    Message::Ping(payload) => WsMessage::Ping(payload),
+                    Message::Binary(bytes) => WsMessage::Binary(Vec::from(bytes)),
+                    Message::Ping(payload) => WsMessage::Ping(Vec::from(payload)),
                     Message::Pong(_) => WsMessage::Pong,
                     _ => WsMessage::Other,
                 }),

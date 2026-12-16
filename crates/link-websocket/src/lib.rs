@@ -172,7 +172,7 @@ async fn drive<S>(
             }
             command = commands.recv() => match command {
                 Some(Command::Text(text)) => {
-                    if websocket.send(Message::Text(text)).await.is_err() {
+                    if websocket.send(Message::Text(text.into())).await.is_err() {
                         terminal(&incoming, "write failed").await;
                         return;
                     }
@@ -190,7 +190,7 @@ async fn drive<S>(
                         terminal(&incoming, "text frame exceeds limit").await;
                         return;
                     }
-                    if incoming.try_send(IncomingMessage::Text(text)).is_err() {
+                    if incoming.try_send(IncomingMessage::Text(text.as_str().to_owned())).is_err() {
                         close_once(&mut websocket).await;
                         terminal(&incoming, "inbound queue overflow").await;
                         return;

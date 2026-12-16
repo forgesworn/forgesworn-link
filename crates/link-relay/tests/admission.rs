@@ -33,7 +33,7 @@ async fn open(relay: &RelayHandle, private: bool) -> Result<(Socket, [u8; 32])> 
 }
 
 async fn send(socket: &mut Socket, frame: Frame) -> Result<()> {
-    Ok(socket.send(Message::Binary(frame.encode())).await?)
+    Ok(socket.send(Message::Binary(frame.encode().into())).await?)
 }
 
 async fn receive(socket: &mut Socket) -> Result<Frame> {
