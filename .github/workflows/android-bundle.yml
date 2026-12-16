@@ -57,7 +57,7 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.path }}
         run: ./scripts/build-android-bundle.sh
       - id: artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: link-ffi-android-${{ github.sha }}
           path: dist/link-ffi-android
