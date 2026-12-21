@@ -230,6 +230,7 @@ impl LinkEngine {
     fn start_engine(
         config: LinkConfig,
         allow_signed_card_relays: bool,
+        grant: Option<link_engine::RelayGrant>,
     ) -> Result<Arc<Self>, LinkError> {
         let config = EngineConfig {
             transport_seed: config.transport_seed,
@@ -241,7 +242,9 @@ impl LinkEngine {
         // A fresh runtime cannot be the caller's own, so a caller inside some
         // other runtime is served from a helper thread rather than refused.
         let start = async {
-            if allow_signed_card_relays {
+            if let Some(grant) = grant {
+                Engine::start_admitted(config, grant).await
+            } else if allow_signed_card_relays {
                 Engine::start_from_signed_cards(config).await
             } else {
                 Engine::start(config).await
@@ -268,13 +271,24 @@ impl LinkEngine {
 impl LinkEngine {
     #[uniffi::constructor]
     pub fn start(config: LinkConfig) -> Result<Arc<Self>, LinkError> {
-        Self::start_engine(config, false)
+        Self::start_engine(config, false, None)
+    }
+
+    /// Use the separately stored device grant for the sole approved WSS relay.
+    #[uniffi::constructor]
+    pub fn start_admitted(
+        config: LinkConfig,
+        approved_relay: String,
+        grant: Vec<u8>,
+    ) -> Result<Arc<Self>, LinkError> {
+        let grant = link_engine::RelayGrant::new(approved_relay, grant)?;
+        Self::start_engine(config, false, Some(grant))
     }
 
     /// The application has explicitly approved signed cards for pairing and recovery.
     #[uniffi::constructor]
     pub fn start_from_signed_cards(config: LinkConfig) -> Result<Arc<Self>, LinkError> {
-        Self::start_engine(config, true)
+        Self::start_engine(config, true, None)
     }
 
     pub fn open_socket(
@@ -450,6 +464,42 @@ mod tests {
     use link_engine::{MAX_HTTP_AUTHORIZATION_BYTES, route_card, route_frame};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use zeroize::Zeroizing;
+
+    #[test]
+    fn grant_cannot_move_to_another_relay_or_enable_fallback() {
+        let relay = "wss://private.example/link";
+        let config = |urls: &[&str], direct| LinkConfig {
+            transport_seed: vec![9; 32],
+            relay_urls: urls.iter().map(|s| (*s).to_string()).collect(),
+            allow_direct: direct,
+            routes: Vec::new(),
+        };
+        for (cfg, approved, length) in [
+            (config(&[], false), relay, 32),
+            (config(&[relay], false), relay, 31),
+            (config(&[relay], true), relay, 32),
+            (config(&[relay], false), "wss://other.example/link", 32),
+            (
+                config(&[relay, "wss://other.example/link"], false),
+                relay,
+                32,
+            ),
+            (
+                config(&["ws://127.0.0.1:4444/link"], false),
+                "ws://127.0.0.1:4444/link",
+                32,
+            ),
+        ] {
+            assert!(matches!(
+                LinkEngine::start_admitted(cfg, approved.to_owned(), vec![7; length]),
+                Err(LinkError::Config(_))
+            ));
+        }
+        let engine =
+            LinkEngine::start_admitted(config(&[relay], false), relay.to_owned(), vec![8; 32])
+                .unwrap();
+        engine.stop();
+    }
 
     #[test]
     fn starts_in_tag_mode_with_no_routes() {

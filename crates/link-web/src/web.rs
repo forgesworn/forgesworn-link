@@ -292,6 +292,25 @@ impl WebEngine {
     pub async fn start(
         #[wasm_bindgen(unchecked_param_type = "LinkConfig")] config: JsValue,
     ) -> Result<WebEngine, JsError> {
+        Self::open_config(config, None).await
+    }
+
+    /// Host supplies the independent grant and relay from private device storage.
+    #[wasm_bindgen(js_name = startAdmitted)]
+    pub async fn start_admitted(
+        #[wasm_bindgen(unchecked_param_type = "LinkConfig")] config: JsValue,
+        approved_relay: String,
+        grant: Vec<u8>,
+    ) -> Result<WebEngine, JsError> {
+        let grant = link_engine::RelayGrant::new(approved_relay, grant)
+            .map_err(|error| JsError::new(&error.to_string()))?;
+        Self::open_config(config, Some(grant)).await
+    }
+
+    async fn open_config(
+        config: JsValue,
+        grant: Option<link_engine::RelayGrant>,
+    ) -> Result<WebEngine, JsError> {
         let routes = list(&config, "routes")?
             .iter()
             .map(|route| route_in(&route))
@@ -309,9 +328,11 @@ impl WebEngine {
             allow_direct: false,
             routes,
         };
-        let engine = Engine::start(config)
-            .await
-            .map_err(|error| JsError::new(&error.to_string()))?;
+        let engine = match grant {
+            Some(grant) => Engine::start_admitted(config, grant).await,
+            None => Engine::start(config).await,
+        }
+        .map_err(|error| JsError::new(&error.to_string()))?;
         Ok(WebEngine {
             engine: RefCell::new(Some(Rc::new(engine))),
             shutdown: RefCell::new(None),

@@ -71,6 +71,21 @@ initial pairing and to restored paired routes.
 The Rust relay library exposes the same policy through `start_with_admission`
 and `RelayAdmission::replace_keys`.
 
+## Native and browser clients
+
+A host using the paired-route engine passes a separate `RelayGrant` to
+`Engine::start_admitted`. The UniFFI constructor is
+`LinkEngine.startAdmitted(config, approvedRelay, grant)` in Kotlin.
+The browser uses `await LinkEngine.startAdmitted(config, approvedRelay, grant)`.
+The grant is 32 raw bytes. Read it and the approved URL together from the
+device’s protected storage and clear the caller’s copy after startup.
+
+Set the configuration’s relay list to exactly that canonical WSS URL with
+no credentials, query or fragment. Disable direct connections. Keep signed
+card relay discovery disabled. These checks also apply on restart. If the
+stored grant is unavailable or admission fails, keep the route offline.
+Never attach a grant to a contact card, invitation, shared route or URL.
+
 ## Wire extension version 1
 
 On an admission-controlled listener the first frame is `0x05` followed by
