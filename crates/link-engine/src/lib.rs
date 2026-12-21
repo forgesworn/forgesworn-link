@@ -34,6 +34,38 @@ use zeroize::{Zeroize as _, Zeroizing};
 mod blob_http;
 pub use blob_http::{BlobResponse, FileRequestPermit, MAX_BLOB_BYTES};
 
+/// A device grant belongs to one independently approved relay. Keep it out of
+/// the host's serialisable contact cards, shared routes and error messages.
+pub struct RelayGrant {
+    relay: String,
+    key: link_core::RelayAdmissionKey,
+}
+
+impl RelayGrant {
+    pub fn new(relay: String, bytes: Vec<u8>) -> Result<Self, EngineError> {
+        let bytes = Zeroizing::new(bytes);
+        let parsed =
+            Url::parse(&relay).map_err(|_| EngineError::Config("invalid private relay".into()))?;
+        if parsed.scheme() != "wss"
+            || parsed.host_str().is_none()
+            || parsed.as_str() != relay
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
+            return Err(EngineError::Config("use a canonical wss relay URL".into()));
+        }
+        let key = link_core::RelayAdmissionKey::from_bytes(
+            bytes
+                .as_slice()
+                .try_into()
+                .map_err(|_| EngineError::Config("expected a 32 byte relay grant".into()))?,
+        );
+        Ok(Self { relay, key })
+    }
+}
+
 /// What the host starts an engine with.
 pub struct EngineConfig {
     pub transport_seed: Vec<u8>,
@@ -718,19 +750,37 @@ pub struct Engine {
 
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Engine, EngineError> {
-        Self::start_with_card_relays(config, false).await
+        Self::start_with_card_relays(config, false, None).await
     }
 
     /// Only use this when the product explicitly enrols each signed contact card.
     /// The verified card may supply its own WSS destinations for that peer.
     pub async fn start_from_signed_cards(config: EngineConfig) -> Result<Engine, EngineError> {
-        Self::start_with_card_relays(config, true).await
+        Self::start_with_card_relays(config, true, None).await
+    }
+
+    /// Use only the exact relay named in the grant, for both pairing and restored routes.
+    pub async fn start_admitted(
+        config: EngineConfig,
+        grant: RelayGrant,
+    ) -> Result<Engine, EngineError> {
+        Self::start_with_card_relays(config, false, Some(grant)).await
     }
 
     async fn start_with_card_relays(
         config: EngineConfig,
         allow_signed_card_relays: bool,
+        grant: Option<RelayGrant>,
     ) -> Result<Engine, EngineError> {
+        if let Some(grant) = &grant
+            && (allow_signed_card_relays
+                || config.allow_direct
+                || config.relay_urls.as_slice() != std::slice::from_ref(&grant.relay))
+        {
+            return Err(EngineError::Config(
+                "the grant needs its own relay without direct or fallback routes".into(),
+            ));
+        }
         let seed: Zeroizing<[u8; 32]> = Zeroizing::new(
             config
                 .transport_seed
@@ -757,7 +807,10 @@ impl Engine {
             );
         }
         let mut endpoint_config = EndpointConfig::new(TransportKey::from_seed(*seed));
-        endpoint_config.relays = config.relay_urls.iter().map(RelaySpec::plain).collect();
+        endpoint_config.relays = match grant {
+            Some(grant) => vec![RelaySpec::plain(grant.relay).with_admission_key(grant.key)],
+            None => config.relay_urls.iter().map(RelaySpec::plain).collect(),
+        };
         endpoint_config.allow_unconfigured_relays = allow_signed_card_relays;
         endpoint_config.allow_direct = config.allow_direct;
         // Mobile DNS, TLS and WebSocket setup can be delayed by Android's
