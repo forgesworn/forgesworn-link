@@ -1754,7 +1754,7 @@ name = "link-spike"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "clap",
  "futures-util",
  "hex",
@@ -1780,7 +1780,7 @@ dependencies = [
 name = "link-web"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "futures-util",
  "hex",
  "js-sys",
